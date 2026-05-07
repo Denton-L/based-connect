@@ -15,6 +15,10 @@ Options:
 	-h, --help
 		Print the help message.
 
+	-D, --debug
+		Print debug logging to stderr. Shows raw packet bytes sent and
+		received. Useful when adding support for a new device.
+
 	-n <name>, --name=<name>
 		Change the name of the device.
 
@@ -94,9 +98,11 @@ Dependencies
 Disclaimer
 ----------
 
-This has only been tested on Bose QuietComfort 35's with firmware 1.3.2, 1.2.9,
-1.06 and SoundLink II's with firmware 2.1.1. I cannot ensure that this program
-works on any other devices.
+Originally tested on Bose QuietComfort 35's with firmware 1.3.2, 1.2.9, 1.06
+and SoundLink II's with firmware 2.1.1. Partial support for the NC 700 (firmware
+1.0.4) has since been added: set operations work, but the NC 700 does not send
+confirmation responses so read-back verification is skipped. See
+COMPATIBILITY.md for a per-device feature status table.
 
 Todo
 ----
@@ -105,11 +111,55 @@ Todo
 	* Current status of all setters currently implemented
 	* Date of manufacturing
 * Get/set volume
+* Sidetone / self-voice level (amount of your own voice heard on calls)
+* Conversation mode toggle
 * Port to MacOS (and maybe Windows)
 * Firmware updates?
+* Confirm NC 700 noise cancelling packet format and test --noise-cancelling
 
 Firmware Details
 ----------------
 
 See details.txt for partly reverse engineered but unimplemented (and unknown)
 details.
+
+Contributing / Adding Device Support
+-------------------------------------
+
+The Bose RFCOMM protocol is proprietary and undocumented. Every command in this
+program was found by capturing traffic between the official Bose app and the
+headphones. The same technique can be used to find missing commands or add
+support for other devices.
+
+Step 1 -- Capture a Bluetooth HCI snoop log
+    1. On Android, go to Settings > Developer Options and enable
+       "Bluetooth HCI snoop log". (The exact path varies by manufacturer.)
+    2. Pair and connect your headphones to the phone.
+    3. Open the Bose Music app and exercise the feature you want to reverse
+       engineer -- adjust the setting up and down a few times so the packets
+       appear clearly in the capture.
+    4. Disable the snoop log and pull the file:
+           adb pull /sdcard/btsnoop_hci.log
+       The path may differ; check your device's developer documentation.
+
+Step 2 -- Analyse with Wireshark
+    1. Open btsnoop_hci.log in Wireshark.
+    2. Filter for your headphone's MAC address and RFCOMM traffic:
+           bluetooth.src == "XX:XX:XX:XX:XX:XX" && btrfcomm
+    3. Look for packets that change when you adjust the setting. The byte that
+       varies with the slider/toggle is the value; the surrounding fixed bytes
+       are the command opcode.
+    4. Send commands in both directions at different values to identify the full
+       range and confirm direction (phone-to-headphone vs headphone-to-phone).
+
+Step 3 -- Probe with --send-packet
+    Once you have candidate bytes from the capture, you can test them directly:
+        ./based-connect --send-packet 010302011E ADDRESS
+    The raw response bytes are printed to stdout. Run with -D to also see the
+    lower-level read/write trace.
+
+Step 4 -- Implement and document
+    New commands follow the pattern in based.c: a static get_X / set_X function,
+    a new enum or int for the value range, and a CLI option added in main.c.
+    Please update COMPATIBILITY.md with the device and firmware version you
+    tested on.

@@ -10,8 +10,15 @@
 #define MAX_NAME_LEN 0x1f
 #define MAX_NUM_DEVICES 8
 #define MAX_BT_PACK_LEN 0x1000
-#define VER_STR_LEN 6
+#define VER_STR_LEN 32
 #define VP_MASK 0x20
+
+enum DeviceId {
+	DEVICE_QC35         = 0x400c,
+	DEVICE_QC35_II      = 0x4020,
+	DEVICE_SOUNDLINK_II = 0x4014,
+	DEVICE_NC700        = 0x4024
+};
 
 enum NoiseCancelling {
 	NC_HIGH = 0x01,
@@ -67,7 +74,7 @@ struct Device {
 
 int has_noise_cancelling(unsigned int device_id);
 int init_connection(int sock);
-int send_packet(int sock, const void *send, size_t send_n, uint8_t recieved[MAX_BT_PACK_LEN]);
+int send_packet(int sock, const void *send, size_t send_n, uint8_t received[MAX_BT_PACK_LEN]);
 int get_device_id(int sock, unsigned int *device_id, unsigned int *index);
 int set_name(int sock, const char *name);
 int set_prompt_language(int sock, enum PromptLanguage language);

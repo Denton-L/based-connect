@@ -7,6 +7,7 @@
 
 #include "based.h"
 #include "bluetooth.h"
+#include "log.h"
 #include "util.h"
 
 static const char *program_name;
@@ -15,6 +16,8 @@ static void usage() {
 	printf("Usage: %s [options] <address>\n"
 		"\t-h, --help\n"
 		"\t\tPrint the help message.\n"
+		"\t-D, --debug\n"
+		"\t\tEnable debug logging to stderr.\n"
 		"\t-n <name>, --name=<name>\n"
 		"\t\tChange the name of the device.\n"
 		"\t-c <level>, --noise-cancelling=<level>\n"
@@ -406,23 +409,24 @@ static int do_send_packet(int sock, const char *arg) {
 		}
 	}
 
-	uint8_t recieved[MAX_BT_PACK_LEN];
-	int recieved_n = send_packet(sock, send, sizeof(send), recieved);
-	if (recieved_n < 0) {
-		return recieved_n;
+	uint8_t received[MAX_BT_PACK_LEN];
+	int received_n = send_packet(sock, send, sizeof(send), received);
+	if (received_n < 0) {
+		return received_n;
 	}
 
-	for (i = 0; i < recieved_n; ++i) {
-		printf("%02x ", recieved[i]);
+	for (i = 0; i < received_n; ++i) {
+		printf("%02x ", received[i]);
 	}
 	printf("\n");
 	return 0;
 }
 
 int main(int argc, char *argv[]) {
-	static const char *short_opt = "hn:l:v:o:c:dp:fsba";
+	static const char *short_opt = "hn:l:v:o:c:dp:fsbaDG";
 	static const struct option long_opt[] = {
 		{ "help", no_argument, NULL, 'h' },
+		{ "debug", no_argument, NULL, 'D' },
 		{ "name", required_argument, NULL, 'n' },
 		{ "prompt-language", required_argument, NULL, 'l' },
 		{ "voice-prompts", required_argument, NULL, 'v' },
@@ -443,7 +447,7 @@ int main(int argc, char *argv[]) {
 	};
 
 	static const struct timeval send_timeout = { 5, 0 };
-	static const struct timeval recieve_timeout = { 1, 0 };
+	static const struct timeval receive_timeout = { 5, 0 };
 	int sock = socket(AF_BLUETOOTH, SOCK_STREAM, BTPROTO_RFCOMM);
 
 	if (setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &send_timeout, sizeof(send_timeout)) < 0) {
@@ -451,8 +455,8 @@ int main(int argc, char *argv[]) {
 		return 1;
 	}
 
-	if (setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &recieve_timeout, sizeof(recieve_timeout)) < 0) {
-		perror("Could not set socket recieve timeout");
+	if (setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &receive_timeout, sizeof(receive_timeout)) < 0) {
+		perror("Could not set socket receive timeout");
 		return 1;
 	}
 
@@ -466,6 +470,9 @@ int main(int argc, char *argv[]) {
 			case 'h':
 				usage();
 				return 0;
+			case 'D':
+				log_set_level(LOG_LEVEL_DEBUG);
+				break;
 			case '?':
 				usage();
 				return 1;
@@ -553,13 +560,18 @@ int main(int argc, char *argv[]) {
 			case 1:
 				status = do_send_packet(sock, optarg);
 				break;
+			case 'D':
+				break;
 			default:
 				status = 1;
 		}
 	}
 
-	if (status < 0) {
-		perror("Error trying to change setting");
+	if (status != 0) {
+		fprintf(stderr, "Command failed with status: %d\n", status);
+		if (status < 0) {
+			perror("Error trying to change setting");
+		}
 	}
 
 	close(sock);
